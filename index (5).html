@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pembuat Kartu Imtihan</title>
+<meta name="claude:search" content="Aplikasi pembuat Kartu Imtihan (kartu ujian) madrasah diniyah. Import data siswa dan guru dari Excel, atur urutan mata pelajaran per tingkat, lalu cetak kartu ukuran A6, empat per halaman A4.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f6f5f1;--fg:#1d1d1b;--sf:#fff;--bd:#d6d3c8;--ac:#1f6f4a;--mu:#6b6a63;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1a18;--fg:#eceae2;--sf:#252522;--bd:#3d3c37;--ac:#4cb383;--mu:#9d9b92}}
+:root[data-theme="dark"]{--bg:#1a1a18;--fg:#eceae2;--sf:#252522;--bd:#3d3c37;--ac:#4cb383;--mu:#9d9b92}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:14px}
+h1{font-size:20px;margin:0 0 10px}h2{font-size:16px;margin:0 0 8px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+button,select,input{font:inherit;color:var(--fg)}
+button{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on,button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+input,select{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:6px 8px;max-width:100%}
+.box{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.mu{color:var(--mu);font-size:12.5px}
+.sc{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%}
+.t th,.t td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}
+.t input{width:100%}
+.sec{display:none}.sec.on{display:block}
+.toast{color:var(--ac);font-weight:600;margin:6px 0}
+#cards{display:flex;flex-wrap:wrap;gap:10px}
+/* KARTU */
+.card{position:relative;overflow:hidden;width:105mm;height:148mm;background:#fff;color:#000;padding:4mm;font-family:"Times New Roman",Times,serif;break-inside:avoid;border:.2mm dashed #aaa}
+.fr{height:100%;border:1.1mm double #111;border-radius:2mm;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;flex-direction:column;position:relative}
+.logo{height:14mm;margin:0 auto;display:block;object-fit:contain}
+.logo0{width:14mm;height:14mm;border:.4mm solid #111;border-radius:50%;margin:0 auto;display:grid;place-items:center;font-size:6pt}
+.ttl{text-align:center;font:900 16pt Georgia,"Times New Roman",serif;margin:1mm 0 1.5mm;letter-spacing:.2mm}
+.adr{border:.5mm double #111;text-align:center;font-weight:bold;font-size:6.6pt;padding:.8mm 1mm;margin-bottom:2mm}
+.inf{font-size:8.5pt;line-height:1.25;margin-bottom:1.5mm}.inf div{display:flex}.inf b{font-weight:normal;width:19mm}
+.ct{border-collapse:collapse;width:100%;font-size:8pt;table-layout:fixed}
+.ct th,.ct td{border:.4mm solid #111;padding:0 1.2mm;height:6.1mm;overflow:hidden;white-space:nowrap;text-overflow:clip;text-align:left}
+.ct th{text-align:center;font-weight:normal}
+.ct td:first-child{text-align:center}
+.sg{display:flex;justify-content:space-between;font-size:8.5pt;margin-top:0;text-align:center;gap:4mm}
+.sg>div{flex:1;min-height:21mm;display:flex;flex-direction:column;justify-content:space-between}
+.nocut .card{border-color:transparent!important}
+.tg{text-align:right;font-size:8.5pt;margin-top:auto;margin-bottom:.5mm}
+@media print{
+ @page{size:A4;margin:0}
+ body{padding:0;background:#fff}.ui{display:none!important}
+ #cards{display:grid;grid-template-columns:105mm 105mm;gap:0}
+ .card{border:.1mm dashed #bbb}
+}
+</style>
+</head>
+<body>
+<div class="ui">
+<h1>🪪 Pembuat Kartu Imtihan</h1>
+<div class="mu" id="stat" style="margin:-6px 0 8px">Data tersimpan di browser ini. Untuk memindahkan ke perangkat lain, pakai Cadangkan dan Pulihkan di tab Pengaturan.</div>
+<div class="box" id="bn" style="display:none"></div>
+<div class="tabs" id="tabs">
+<button data-t="kartu" class="on">Kartu</button><button data-t="siswa">Data Siswa</button><button data-t="mapel">Mapel & Urutan</button><button data-t="guru">Guru Pengampu</button><button data-t="cetak">🖨 Cetak</button><button data-t="set">Pengaturan</button>
+</div>
+
+<div class="sec on" id="t-kartu"><div class="box">
+<div class="row"><select id="fk"></select><input id="fq" placeholder="Cari nama / NIS"><span class="mu" id="cnt"></span></div>
+<div class="mu">Untuk mencetak: pakai menu <b>Export → PDF</b> milik halaman artifact ini, lalu cetak PDF-nya (ukuran A4, skala 100%). Satu halaman memuat 4 kartu ukuran A6.</div>
+</div></div>
+
+<div class="sec" id="t-cetak"><div class="box"><h2>Cetak kartu</h2>
+<div class="row"><select id="ck"></select><span class="mu" id="cn"></span><label><input type="checkbox" id="cc" checked> Garis potong</label></div>
+<div class="row"><button class="pri" onclick="window.print()">🖨 Cetak langsung</button><button id="pb" onclick="mkpdf()">⬇ Unduh PDF (A4, 4 kartu per halaman)</button></div>
+<div class="toast" id="m3"></div>
+<div class="mu">Alternatif: menu <b>Export → PDF</b> milik artifact. Cetak di A4 skala 100% tanpa margin. Pratinjau kartu ada di bawah.</div></div></div>
+
+<div class="sec" id="t-siswa"><div class="box">
+<h2>Import siswa dari Excel</h2>
+<div class="mu">Kolom baris pertama: <b>Nama, Kelas, Rombel, NIS, No/Ruang</b>. Rombel (A/B) hanya untuk I M I sampai III M II; boleh dikosongkan atau ditulis menyatu di Kelas (mis. 1M1A). Kelas boleh ditulis <b>2M3</b> atau <b>II M III</b>. Format kolom NIS sebagai Teks agar angka nol dan titik tidak hilang.</div>
+<div class="row" style="margin-top:8px"><input type="file" id="fs" accept=".xlsx,.xls,.csv"><label><input type="checkbox" id="add" checked> Tambahkan ke data lama</label></div>
+<div class="row"><button class="pri" onclick="tpl('siswa')">⬇ Unduh format Excel siswa</button></div>
+<div class="toast" id="m1"></div>
+</div>
+<div class="box"><h2>Tambah manual</h2>
+<div class="row"><input id="an" placeholder="Nama"><select id="ak"></select><select id="ab"><option value="">Tanpa rombel</option><option>A</option><option>B</option></select><input id="ai" placeholder="NIS"><input id="ar" placeholder="No/Ruang"><button class="pri" onclick="addS()">Tambah</button></div></div>
+<div class="box"><div class="row"><h2 style="margin:0">Daftar siswa</h2><select id="sk"></select><span class="mu" id="sc"></span><button id="clr" onclick="clrS()">Hapus semua</button></div>
+<div class="sc"><table class="t" id="st"></table></div></div></div>
+
+<div class="sec" id="t-mapel"><div class="box">
+<div class="row"><h2 style="margin:0">Mata pelajaran</h2><select id="mk"></select></div>
+<div class="mu">Ubah urutan dengan ▲▼. Nama mapel bisa disingkat sesuai selera (mis. "U. Fiqih").</div>
+<div class="sc"><table class="t" id="mt"></table></div>
+<div class="row" style="margin-top:8px"><input id="nm" placeholder="Mapel baru"><button class="pri" onclick="addM()">Tambah mapel</button><button onclick="rstM()">Kembalikan default tingkat ini</button></div>
+</div></div>
+
+<div class="sec" id="t-guru"><div class="box">
+<h2>Import guru pengampu dari Excel</h2>
+<div class="mu">Kolom: <b>Kelas, Mapel, Ustadz</b>. Kosongkan Kelas bila guru sama untuk semua tingkat yang punya mapel itu. Untuk I M II, II M II, dan III M II tulis rombelnya di Kelas (mis. 1M2A, 2M2B) atau di kolom Rombel.</div>
+<div class="row" style="margin-top:8px"><input type="file" id="fg" accept=".xlsx,.xls,.csv"></div>
+<div class="row"><button class="pri" onclick="tpl('guru')">⬇ Unduh format Excel guru</button></div>
+<div class="mu">Format guru sudah berisi semua kelas dan mapel sesuai urutan saat ini; tinggal isi kolom Ustadz.</div>
+<div class="toast" id="m2"></div></div>
+<div class="box"><div class="row"><h2 style="margin:0">Guru per tingkat</h2><select id="gk"></select></div>
+<div class="sc"><table class="t" id="gt"></table></div></div></div>
+
+<div class="sec" id="t-set"><div class="box"><h2>Pengaturan kartu</h2>
+<div class="sc"><table class="t" id="pt"></table></div>
+<div class="row" style="margin-top:8px"><span>Logo:</span><input type="file" id="lg" accept="image/*"><button onclick="S.set.logo='';save();R()">Hapus logo</button></div>
+<div class="row"><span>Bingkai:</span><input type="file" id="bd" accept="image/*"><button onclick="S.set.border='';save();R()">Hapus bingkai</button><button onclick="Object.assign(S.set,{bw:'100',bh:'100',bx:'0',by:'0',padx:''});save();R()">Reset ukuran</button><button onclick="Object.assign(S.set,{fj:'16',fa:'6.6',fi:'8.5',ft:'8',fd:'8.5',fs:'8.5'});save();R()">Reset font</button></div>
+<div class="mu">Bingkai berupa gambar PNG transparan seukuran kartu (rasio 105:148, mis. 1050×1480 px) dan akan direntangkan memenuhi kartu. Pratinjau kartu tampil di bawah dan ikut berubah saat angka diubah. Jika bingkai terpotong atau berlebih di kanan-kiri, atur Lebar bingkai dan geser kanan/kiri. Jarak isi menjaga teks tidak menimpa ornamen. Tanpa gambar, dipakai bingkai ganda bawaan.</div>
+</div><div class="box"><h2>Cadangan data</h2>
+<div class="mu">Cadangan berisi seluruh data siswa. Simpan file dengan aman dan jangan dibagikan lewat grup.</div>
+<div class="row" style="margin-top:8px"><button onclick="bak()">⬇ Cadangkan data</button><span>Pulihkan:</span><input type="file" id="rs" accept=".json"></div>
+<div class="toast" id="stm"></div></div></div>
+</div>
+<div id="cards"></div>
+
+<script>
+const KL=[["1M1","I M I"],["1M2","I M II"],["2M2","II M II"],["3M2","III M II"],["1M3","I M III"],["2M3","II M III"],["3M3","III M III"]];
+const DM={"1M1":["Bahasa Arab","Tauhid","Fiqh","Shorof","Tajwid","Nahwu"],"1M2":["Bahasa Arab","Tauhid","Fiqh","Shorof","Nahwu","Hadist"],"2M2":["Fiqh","I'lal","Bahasa Arab","I'rob","Nahwu","Tarikh"],"3M2":["Nahwu","Bahasa Arab","Shorof","Tarikh","Fiqh","Ulumul Hadist"],"1M3":["Tafsir","Fiqh","Shorof","Nahwu","Tauhid","Ulumul Hadist","Qowaidul Fiqh"],"2M3":["Tafsir","Nahwu","Ushul Fiqh","Fiqih","Ulumul Qur'an","Ushul Dakwah","Metopen","Balaghoh"],"3M3":["Tafsir","Ushul Fiqh","Fiqih","Mantiq","Nahwu","Faroid","Balaghoh"]};
+const DS={judul:"KARTU IMTIHAN",alamat:"MDNU-Pi Jl. R. Ronggo KG II/981 Prenggan Kotagede YK 55172",tempat:"Yogyakarta, 21 Agustus 2026",jabatan:"Ketua IMGAS",ketua:"",sebut:"Siswi",logo:"",border:"",pad:"4",padx:"",bw:"100",bh:"100",bx:"0",by:"0",fj:"16",fa:"6.6",fi:"8.5",ft:"8",fd:"8.5",fs:"8.5"};
+const SL={judul:"Judul kartu",alamat:"Alamat lembaga",tempat:"Tempat, tanggal",jabatan:"Jabatan penandatangan",ketua:"Nama penandatangan",sebut:"Sebutan siswa (Siswa/Siswi)",pad:"Jarak isi atas-bawah (mm)",padx:"Jarak isi kiri-kanan (mm, kosong = sama)",bw:"Lebar bingkai (%)",bh:"Tinggi bingkai (%)",bx:"Geser bingkai: kanan + / kiri - (mm)",by:"Geser bingkai: bawah + / atas - (mm)",fj:"Font judul (pt)",fa:"Font alamat lembaga (pt)",fi:"Font Nama/Kelas/NIS/Ruang (pt)",ft:"Font tabel mapel (pt)",fd:"Font tempat, tanggal (pt)",fs:"Font tanda tangan (pt)"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let S={};try{S=JSON.parse(localStorage.getItem("kimtihan")||"{}")||{}}catch(e){}
+S.mapel=S.mapel||JSON.parse(JSON.stringify(DM));S.guru=S.guru||{};S.siswa=S.siswa||[];S.set=Object.assign({},DS,S.set||{});
+function save(){if(DB){queuePush();return}try{localStorage.setItem("kimtihan",JSON.stringify(S))}catch(e){}}
+const nm=s=>String(s).toLowerCase().replace(/[^a-z]/g,"");
+function nk(s){s=String(s||"").toUpperCase().replace(/\s+/g,"");const r={I:1,II:2,III:3,1:1,2:2,3:3};s=s.replace(/-/g,"");const m=s.match(/^(III|II|I|[123])M(III|II|I|[123])([AB])?$/);return m?r[m[1]]+"M"+r[m[2]]:s}
+function rb(s){const m=String(s||"").toUpperCase().replace(/[\s-]/g,"").match(/M(?:III|II|I|[123])([AB])$/);return m?m[1]:""}
+const ROMB=["1M1","1M2","2M2","3M2"],SPLIT=["1M2","2M2","3M2"];
+const KM=KL.flatMap(([k,l])=>SPLIT.includes(k)?[[k+"A",l+" A"],[k+"B",l+" B"]]:[[k,l]]);
+const kl=s=>nk(s.kelas)+(s.rombel?" "+s.rombel:"");
+const mch=(s,f)=>{if(!f)return true;const[a,b]=f.split("|");return nk(s.kelas)==a&&(b===undefined||(s.rombel||"")==b)};
+const lbl=k=>(KL.find(x=>x[0]==k)||[0,k])[1];
+const guru=(k,m)=>S.guru[k+"|"+nm(m)]||S.guru[k.replace(/[AB]$/,"")+"|"+nm(m)]||S.guru["*|"+nm(m)]||"";
+const opts=(all,rom)=>(all?'<option value="">Semua kelas</option>':"")+KL.map(x=>{const hr=rom&&ROMB.includes(x[0]);return `<option value="${x[0]}">${x[1]} (${x[0]})${hr?" - semua rombel":""}</option>`+(hr?["A","B"].map(r=>`<option value="${x[0]}|${r}">${x[1]} - Rombel ${r}</option>`).join(""):"")}).join("");
+document.querySelectorAll("#fk,#sk,#ak,#mk,#gk,#ck").forEach(e=>e.innerHTML=opts(["fk","sk","ck"].includes(e.id),["fk","sk","ck"].includes(e.id)));
+$("tabs").onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b==e.target));document.querySelectorAll(".sec").forEach(s=>s.classList.toggle("on",s.id=="t-"+t));$("cards").style.display=(t=="kartu"||t=="cetak"||t=="set")?"":"none";R()};
+KM.forEach(([k])=>{const b=k.replace(/[AB]$/,"");if(!S.mapel[k])S.mapel[k]=[...(S.mapel[b]||DM[b]||[])]});
+document.querySelectorAll("#mk,#gk").forEach(e=>e.innerHTML=KM.map(x=>`<option value="${x[0]}">${x[1]} (${x[0]})</option>`).join(""));
+["fk","fq","sk","mk","gk","ck","cc"].forEach(i=>$(i).oninput=R);
+function card(s){const k=nk(s.kelas),kk=SPLIT.includes(k)&&s.rombel?k+s.rombel:k,ms=S.mapel[kk]||S.mapel[k]||[],c=S.set;
+const rows=ms.length?ms.map((m,i)=>`<tr><td>${i+1}.</td><td>${esc(m)}</td><td>${esc(guru(kk,m))}</td><td></td></tr>`).join(""):`<tr><td colspan="4">Kelas "${esc(s.kelas)}" tidak dikenali</td></tr>`;
+const nv=(v,d)=>{const n=parseFloat(v);return isFinite(n)?n:d},pd=nv(c.pad,4),px=nv(c.padx,pd),frs=`padding:${pd}mm ${px}mm;`+(c.border?"border:0;":""),bw=nv(c.bw,100),bh=nv(c.bh,100),bi=c.border?`<div style="position:absolute;width:${bw}%;height:${bh}%;left:${50-bw/2}%;top:${50-bh/2}%;margin-left:${nv(c.bx,0)}mm;margin-top:${nv(c.by,0)}mm;background:url(${c.border}) center/100% 100% no-repeat"></div>`:"";
+return `<div class="card">${bi}<div class="fr" style="${frs}">${c.logo?`<img class="logo" src="${c.logo}">`:'<div class="logo0">LOGO</div>'}
+<div class="ttl" style="font-size:${nv(c.fj,16)}pt">${esc(c.judul)}</div><div class="adr" style="font-size:${nv(c.fa,6.6)}pt">${esc(c.alamat)}</div>
+<div class="inf" style="font-size:${nv(c.fi,8.5)}pt"><div><b>Nama</b>: ${esc(s.nama)}</div><div><b>Kelas</b>: ${esc(kl(s))}</div><div><b>NIS</b>: ${esc(s.nis)}</div><div><b>No/Ruang</b>: ${esc(s.ruang)}</div></div>
+<table class="ct" style="font-size:${nv(c.ft,8)}pt"><colgroup><col style="width:8mm"><col style="width:23mm"><col><col style="width:14mm"></colgroup><tr><th>No.</th><th>Mapel</th><th>Ustadz/ah</th><th>Paraf</th></tr>${rows}</table>
+<div class="tg" style="font-size:${nv(c.fd,8.5)}pt">${esc(c.tempat)}</div>
+<div class="sg" style="font-size:${nv(c.fs,8.5)}pt"><div><span>${esc(c.jabatan)}</span><span>(${esc(c.ketua)||"&nbsp;".repeat(18)})</span></div><div><span>${esc(c.sebut)}</span><span>(${esc(s.nama)})</span></div></div></div></div>`}
+function R(){const on=document.querySelector(".sec.on").id;
+if(on=="t-kartu"||on=="t-cetak"){const c1=on=="t-cetak",q=c1?"":$("fq").value.toLowerCase(),k=$(c1?"ck":"fk").value;$("cards").classList.toggle("nocut",!$("cc").checked);const L=S.siswa.filter(s=>mch(s,k)&&(!q||(s.nama+s.nis).toLowerCase().includes(q)));$("cnt").textContent=$("cn").textContent=L.length+" kartu";$("cards").innerHTML=L.map(card).join("")||'<div class="box mu">Belum ada siswa. Import atau tambah di tab Data Siswa.</div>'}
+if(on=="t-siswa"){const k=$("sk").value,L=S.siswa.map((s,i)=>[s,i]).filter(x=>mch(x[0],k));$("sc").textContent=L.length+" siswa";$("st").innerHTML="<tr><th>Nama</th><th>Kelas</th><th>Rombel</th><th>NIS</th><th>No/Ruang</th><th></th></tr>"+L.slice(0,300).map(([s,i])=>`<tr><td>${esc(s.nama)}</td><td>${esc(nk(s.kelas))}</td><td>${esc(s.rombel||"")}</td><td>${esc(s.nis)}</td><td>${esc(s.ruang)}</td><td><button onclick="delS(${i})">✕</button></td></tr>`).join("")}
+if(on=="t-mapel"){const k=$("mk").value||KL[0][0];$("mk").value=k;$("mt").innerHTML=(S.mapel[k]||[]).map((m,i)=>`<tr><td style="width:28px">${i+1}</td><td><input value="${esc(m)}" onchange="renM(${i},this.value)"></td><td style="width:120px;white-space:nowrap"><button onclick="mvM(${i},-1)">▲</button> <button onclick="mvM(${i},1)">▼</button> <button onclick="delM(${i})">✕</button></td></tr>`).join("")}
+if(on=="t-guru"){const k=$("gk").value||KL[0][0];$("gk").value=k;$("gt").innerHTML="<tr><th>Mapel</th><th>Ustadz/ah</th></tr>"+(S.mapel[k]||[]).map((m,i)=>`<tr><td>${esc(m)}</td><td><input value="${esc(guru(k,m))}" onchange="setG('${k}',${i},this.value)"></td></tr>`).join("")}
+if(on=="t-set"){prv();$("pt").innerHTML=Object.keys(SL).map(f=>`<tr><td style="width:40%">${SL[f]}</td><td><input value="${esc(S.set[f])}" oninput="S.set.${f}=this.value;prv()" onchange="save()"></td></tr>`).join("")}}
+function prv(){if(document.querySelector(".sec.on").id!="t-set")return;$("cards").classList.remove("nocut");$("cards").innerHTML=card(S.siswa[0]||{nama:"Nama Siswa",kelas:"2M3",nis:"023.0000",ruang:"001/A",rombel:""})}
+function addS(){const n=$("an").value.trim();if(!n)return;S.siswa.push({nama:n,kelas:$("ak").value,rombel:ROMB.includes($("ak").value)?$("ab").value:"",nis:$("ai").value.trim(),ruang:$("ar").value.trim()});$("an").value=$("ai").value="";save();R()}
+function delS(i){S.siswa.splice(i,1);save();R()}
+let cf=0;function clrS(){if(!cf){cf=1;$("clr").textContent="Klik lagi untuk konfirmasi";setTimeout(()=>{cf=0;$("clr").textContent="Hapus semua"},3000);return}S.siswa=[];cf=0;$("clr").textContent="Hapus semua";save();R()}
+function mv(a,i,d){const j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]}
+function mvM(i,d){mv(S.mapel[$("mk").value],i,d);save();R()}
+function delM(i){S.mapel[$("mk").value].splice(i,1);save();R()}
+function renM(i,v){const k=$("mk").value,o=S.mapel[k][i];S.mapel[k][i]=v.trim()||o;const g=S.guru[k+"|"+nm(o)];if(g&&nm(o)!=nm(v)){S.guru[k+"|"+nm(v)]=g}save()}
+function addM(){const v=$("nm").value.trim();if(!v)return;S.mapel[$("mk").value].push(v);$("nm").value="";save();R()}
+function rstM(){const k=$("mk").value;S.mapel[k]=[...DM[k.replace(/[AB]$/,"")]];save();R()}
+function setG(k,i,v){S.guru[k+"|"+nm(S.mapel[k][i])]=v.trim();save()}
+function rd(f,cb){const r=new FileReader();r.onload=e=>{try{const w=XLSX.read(e.target.result,{type:"array"});cb(XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]],{defval:"",raw:false}))}catch(x){cb(null)}};r.readAsArrayBuffer(f)}
+const pick=(o,ks)=>{for(const h in o){const n=h.toLowerCase().replace(/[^a-z]/g,"");if(ks.some(k=>n.includes(k)))return String(o[h]).trim()}return""};
+$("fs").onchange=e=>{const f=e.target.files[0];if(!f)return;rd(f,rows=>{if(!rows){$("m1").textContent="File tidak bisa dibaca.";return}
+const L=rows.map(o=>({nama:pick(o,["nama"]),kelas:pick(o,["kelas"]),rombel:(pick(o,["rombel","rombongan"])||rb(pick(o,["kelas"]))).toUpperCase().slice(0,1),nis:pick(o,["nis"]),ruang:pick(o,["ruang"])})).filter(s=>s.nama);
+S.siswa=$("add").checked?S.siswa.concat(L):L;const bad=L.filter(s=>!S.mapel[nk(s.kelas)]).length;save();$("m1").textContent=L.length+" siswa diimport."+(bad?` ${bad} baris memiliki kelas tidak dikenali.`:"");e.target.value="";R()})};
+$("fg").onchange=e=>{const f=e.target.files[0];if(!f)return;rd(f,rows=>{if(!rows){$("m2").textContent="File tidak bisa dibaca.";return}let n=0;
+rows.forEach(o=>{const m=pick(o,["mapel","pelajaran"]),g=pick(o,["ustadz","guru","pengampu"]);if(!m||!g)return;const k=pick(o,["kelas","tingkat"]),kn=nk(k),kr=k?kn+(SPLIT.includes(kn)?(pick(o,["rombel"])||rb(k)).toUpperCase().slice(0,1):""):"*";S.guru[kr+"|"+nm(m)]=g;n++});save();$("m2").textContent=n+" data guru diimport.";e.target.value="";R()})};
+$("lg").onchange=e=>{const f=e.target.files[0];if(!f)return;if(DB){upl("logo",f);return}const r=new FileReader();r.onload=x=>{S.set.logo=x.target.result;save();R()};r.readAsDataURL(f)};
+$("bd").onchange=e=>{const f=e.target.files[0];if(!f)return;if(DB){upl("border",f);return}const r=new FileReader();r.onload=x=>{S.set.border=x.target.result;save();R()};r.readAsDataURL(f)};
+async function mkpdf(){const m=$("m3"),cs=[...document.querySelectorAll("#cards .card")];if(!cs.length){m.textContent="Tidak ada kartu untuk dicetak.";return}
+try{if(!DL)DL=await claude.use("downloads")}catch(e){}
+if(!DL){m.textContent="Unduhan tidak tersedia di tampilan ini. Gunakan Export → PDF.";return}
+if(!window.jspdf||!window.html2canvas){m.textContent="Pustaka PDF belum termuat, coba lagi.";return}
+const doc=new jspdf.jsPDF({unit:"mm",format:"a4"});$("pb").disabled=true;
+try{for(let i=0;i<cs.length;i++){m.textContent="Membuat PDF "+(i+1)+"/"+cs.length+"...";const cv=await html2canvas(cs[i],{scale:3,useCORS:true,backgroundColor:"#fff"});const p=i%4;if(i&&!p)doc.addPage();doc.addImage(cv.toDataURL("image/jpeg",.92),"JPEG",(p%2)*105,Math.floor(p/2)*148,105,148)}
+await DL.save({filename:"kartu-imtihan.pdf",data:doc.output("blob")});m.textContent="PDF diunduh."}catch(e){m.textContent=e&&e.code=="declined"?"Unduhan dibatalkan.":"Gagal membuat PDF."}
+$("pb").disabled=false}
+let DL={save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data]);const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}};
+async function tpl(w){const m=$(w=="siswa"?"m1":"m2");try{if(!DL)DL=await claude.use("downloads")}catch(e){}
+if(!DL){m.textContent="Unduhan tidak tersedia di tampilan ini. Buka artifact di browser claude.ai.";return}
+const wb=XLSX.utils.book_new();let ws,nama;
+if(w=="siswa"){nama="format-import-siswa.xlsx";ws=XLSX.utils.aoa_to_sheet([["Nama","Kelas","Rombel","NIS","No/Ruang"]]);ws["!cols"]=[{wch:30},{wch:10},{wch:8},{wch:14},{wch:12}];
+XLSX.utils.book_append_sheet(wb,ws,"Siswa");
+XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Petunjuk"],["Isi data mulai baris 2 pada sheet Siswa. Jangan ubah judul kolom."],["Kelas: 1M1, 1M2, 2M2, 3M2, 1M3, 2M3, 3M3 (atau I M I, II M III, dst)."],["Rombel: A atau B, hanya untuk I M I sampai III M II (1M1, 1M2, 2M2, 3M2). Kosongkan untuk kelas lain. Boleh juga ditulis menyatu di Kelas, mis. 1M1A."],["NIS dan No/Ruang: format kolom sebagai Teks agar 023.2857 dan 020/GH tidak berubah."]]),"Petunjuk")}
+else{nama="format-import-guru.xlsx";const a=[["Kelas","Mapel","Ustadz"]];KM.forEach(([k])=>(S.mapel[k]||[]).forEach(x=>a.push([k,x,guru(k,x)])));ws=XLSX.utils.aoa_to_sheet(a);ws["!cols"]=[{wch:8},{wch:22},{wch:34}];XLSX.utils.book_append_sheet(wb,ws,"Guru")}
+const buf=XLSX.write(wb,{type:"array",bookType:"xlsx"});
+try{await DL.save({filename:nama,data:buf});m.textContent="Format diunduh: "+nama}catch(e){m.textContent=e&&e.code=="declined"?"Unduhan dibatalkan.":"Unduhan gagal ("+(e&&e.code||"error")+")."}}
+let DB=null,AS=null,CAN=false,LOADED=false,T0=0,busy=0,again=0;const LJ={},AP={},got={},ex={};
+const setStat=t=>{$("stat").textContent=t};
+function mig(){KM.forEach(([k])=>{const b=k.replace(/[AB]$/,"");if(!S.mapel[k])S.mapel[k]=[...(S.mapel[b]||DM[b]||[])]})}
+function d2b(d){const[h,b]=d.split(","),m=h.match(/:(.*?);/)[1],a=atob(b),u=new Uint8Array(a.length);for(let i=0;i<a.length;i++)u[i]=a.charCodeAt(i);return new Blob([u],{type:m})}
+async function upl(k,f){if(!AS){setStat("Hanya editor yang bisa mengunggah gambar.");return}try{const r=await AS.upload(f);S.set[k]=r.url;save();R()}catch(e){setStat("Gagal mengunggah gambar.")}}
+async function toAsset(k){const v=S.set[k];if(v&&v.startsWith("data:")){if(!AS){S.set[k]="";setStat("Logo/bingkai dilewati: butuh akses editor untuk mengunggah gambar.");return}const r=await AS.upload(d2b(v));S.set[k]=r.url}}
+function queuePush(){if(!CAN||!LOADED){setStat(!CAN?"Anda tidak punya hak mengubah data.":"Menunggu koneksi server, coba lagi sebentar.");return}clearTimeout(T0);setStat("Menyimpan...");T0=setTimeout(pushAll,600)}
+async function pushAll(){if(!DB||!CAN||!LOADED)return;if(busy){again=1;return}busy=1;
+try{await toAsset("logo");await toAsset("border");
+const it=[["cfg/set",{j:JSON.stringify(S.set)}],["cfg/mapel",{j:JSON.stringify(S.mapel)}],["cfg/guru",{j:JSON.stringify(S.guru)}]],n=Math.ceil(S.siswa.length/80);
+for(let i=0;i<n;i++)it.push(["siswa/c"+String(i).padStart(3,"0"),{j:JSON.stringify(S.siswa.slice(i*80,i*80+80))}]);
+for(const[p,o]of it){if(LJ[p]!==o.j){await DB.doc(p).set(o);LJ[p]=o.j}}
+for(const p of Object.keys(LJ)){if(p.startsWith("siswa/")&&!it.some(x=>x[0]==p)){await DB.doc(p).delete();delete LJ[p]}}
+AP.s=it.filter(x=>x[0].startsWith("siswa/")).map(x=>x[1].j).join("|");$("bn").style.display="none";
+setStat("Tersimpan di server ("+new Date().toLocaleTimeString("id-ID")+")")}catch(e){setStat("Gagal menyimpan ke server ("+(e&&e.code||"error")+").")}
+busy=0;if(again){again=0;pushAll()}}
+function fin(){LOADED=!!(got.set&&got.mapel&&got.guru&&got.siswa);
+if(LOADED&&CAN&&!ex.set&&!ex.mapel&&!ex.guru&&!ex.siswa){let l=null;try{l=JSON.parse(localStorage.getItem("kimtihan")||"null")}catch(e){}
+if(l&&((l.siswa||[]).length||Object.keys(l.guru||{}).length)){const b=$("bn");b.style.display="";b.innerHTML='Server masih kosong. Data di browser ini ('+(l.siswa||[]).length+' siswa) belum ada di server. <button class="pri" onclick="pushAll()">Unggah ke server</button>'}}
+if(!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName))R()}
+function onDoc(p,s,k){if(s.metadata.fromCache&&!s.exists)return;if(!s.metadata.fromCache)got[k]=1;
+if(s.exists){const j=s.data().j;ex[k]=1;if(!(LJ[p]===j&&AP[p])){LJ[p]=j;AP[p]=1;let o;try{o=JSON.parse(j)}catch(e){o=null}
+if(o){if(k=="set")S.set=Object.assign({},DS,o);if(k=="mapel"){S.mapel=o;mig()}if(k=="guru")S.guru=o}}}
+fin()}
+function onSis(q){if(!q.metadata.fromCache)got.siswa=1;const ds=q.docs.slice().sort((a,b)=>a.id<b.id?-1:1),js=ds.map(d=>d.data().j).join("|");
+ds.forEach(d=>LJ["siswa/"+d.id]=d.data().j);
+if(ds.length){ex.siswa=1;if(AP.s!==js){AP.s=js;S.siswa=ds.flatMap(d=>{try{return JSON.parse(d.data().j)}catch(e){return[]}})}}fin()}
+async function startDb(){try{const d=await claude.use("db");if(!d)return;DB=d;
+const u=await claude.use("user").catch(()=>null);CAN=u?!!(await u.canEdit()):false;AS=await claude.use("assets").catch(()=>null);
+if(!CAN){S.siswa=[];S.guru={};S.mapel=JSON.parse(JSON.stringify(DM));S.set=Object.assign({},DS);mig();document.querySelectorAll("#tabs button").forEach(b=>{if(["siswa","mapel","guru","set"].includes(b.dataset.t))b.style.display="none"})}
+setStat(CAN?"Terhubung ke server bersama: Anda dapat mengubah data.":"Terhubung ke server bersama: akses lihat dan cetak.");
+const er=e=>setStat("Tidak bisa membaca server ("+(e&&e.code||"error")+").");
+[["cfg/set","set"],["cfg/mapel","mapel"],["cfg/guru","guru"]].forEach(([p,k])=>DB.doc(p).onSnapshot(s=>onDoc(p,s,k),er));
+DB.collection("siswa").onSnapshot(onSis,er);
+setTimeout(()=>{if(!LOADED)setStat("Belum bisa terhubung ke server; perubahan belum bisa disimpan.")},10000)}catch(e){}}
+async function bak(){if(!DL)try{DL=await claude.use("downloads")}catch(e){}
+if(!DL){$("stm").textContent="Unduhan tidak tersedia di tampilan ini.";return}
+try{await DL.save({filename:"cadangan-kartu-imtihan.json",data:JSON.stringify({v:1,siswa:S.siswa,mapel:S.mapel,guru:S.guru,set:S.set})});$("stm").textContent="Cadangan diunduh. Simpan file ini dengan aman."}catch(e){$("stm").textContent="Cadangan dibatalkan atau gagal."}}
+$("rs").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=x=>{try{const o=JSON.parse(x.target.result);if(!Array.isArray(o.siswa))throw 0;S.siswa=o.siswa;S.mapel=o.mapel||S.mapel;S.guru=o.guru||{};S.set=Object.assign({},DS,o.set||{});mig();save();R();$("stm").textContent="Data dipulihkan ("+o.siswa.length+" siswa)."}catch(err){$("stm").textContent="File cadangan tidak valid."}};r.readAsText(f);e.target.value=""};
+R();
+</script>
+</body>
+</html>
